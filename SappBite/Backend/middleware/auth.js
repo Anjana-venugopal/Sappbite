@@ -13,26 +13,28 @@ const authMiddleware = (req, res, next) => {
       });
     }
 
+    // Prefer the HTTP-only cookie; support Bearer tokens as fallback.
+    const cookieToken = req.cookies?.token;
     const authHeader = req.headers.authorization;
 
-    if (
-      typeof authHeader !== "string" ||
-      !/^Bearer\s+\S+$/i.test(authHeader)
-    ) {
+    let token = cookieToken;
+
+    if (!token && typeof authHeader === "string") {
+      const match = authHeader.match(/^Bearer\s+(\S+)$/i);
+      token = match ? match[1] : null;
+    }
+
+    if (!token) {
       return res.status(401).json({
         success: false,
         message: "Authentication required"
       });
     }
 
-    const token = authHeader.replace(/^Bearer\s+/i, "");
-
     const decoded = jwt.verify(
       token,
       process.env.JWT_SECRET,
-      {
-        algorithms: ["HS256"]
-      }
+      { algorithms: ["HS256"] }
     );
 
     if (
@@ -49,7 +51,6 @@ const authMiddleware = (req, res, next) => {
     req.userId = decoded.id;
 
     return next();
-
   } catch (error) {
     return res.status(401).json({
       success: false,
