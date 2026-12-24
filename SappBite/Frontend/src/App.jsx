@@ -1,6 +1,7 @@
 
 import { useEffect, useState } from "react";
-import { Routes, Route, Link } from "react-router-dom";
+import { Routes, Route, Link, Navigate } from "react-router-dom";
+import { useAuth } from "./context/AuthContext";
 import Cart from "./pages/Cart";
 import "./styles/global.css";
 import Login from "./pages/Login";
@@ -223,7 +224,24 @@ function FoodCard({ name, description, price, image, food }) {
     </article>
   );
 }
+function ProtectedRoute({ children }) {
+  const { user, isLoading } = useAuth();
 
+  if (isLoading) {
+    return (
+      <StatusMessage
+        type="loading"
+        message="Restoring your session..."
+      />
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return children;
+}
 function App() {
   return (
     <Routes>

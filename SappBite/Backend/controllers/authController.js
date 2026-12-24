@@ -161,9 +161,11 @@ const loginUser = async (req, res) => {
     const { email, password } = req.body || {};
 
     if (
-      typeof email !== "string" ||
-      !validatePassword(password)
-    ) {
+  typeof email !== "string" ||
+  typeof password !== "string" ||
+  password.length === 0 ||
+  Buffer.byteLength(password, "utf8") > 72
+) {
       return res.status(400).json({
         success: false,
         message: "Enter a valid email and password"
