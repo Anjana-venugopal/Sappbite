@@ -5,7 +5,7 @@ const stateLabels = {
   info: "Information"
 };
 
-function StatusMessage({ type = "info", children }) {
+function StatusMessage({ type = "info", message = "" }) {
   const state = Object.hasOwn(stateLabels, type) ? type : "info";
 
   return (
@@ -18,7 +18,7 @@ function StatusMessage({ type = "info", children }) {
         <span className="status-message__spinner" aria-hidden="true" />
       )}
       <span className="status-message__label">{stateLabels[state]}</span>
-      <span>{children}</span>
+      <span>{message}</span>
     </div>
   );
 }

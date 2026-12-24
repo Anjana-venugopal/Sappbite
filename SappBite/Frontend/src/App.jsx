@@ -195,11 +195,13 @@ function Home() {
 function FoodCard({ name, description, price, image, food }) {
   const { addToCart } = useCart();
 
-  const imageUrl = image?.startsWith("http")
+  const imageUrl = image?.startsWith("http") || image?.startsWith("//")
     ? image
     : image?.startsWith("/")
       ? image
-      : `http://localhost:4000/uploads/${image}`;
+      : `${import.meta.env.VITE_API_URL
+          ? new URL(import.meta.env.VITE_API_URL, window.location.origin).origin
+          : ""}/uploads/${image}`;
 
   return (
     <article className="food-card">
