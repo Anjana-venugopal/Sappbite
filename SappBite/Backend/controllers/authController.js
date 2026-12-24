@@ -2,6 +2,41 @@
 const User = require("../models/User");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const {
+  createRefreshSession,
+  getActiveRefreshSession,
+  revokeRefreshToken,
+  rotateRefreshToken
+} = require("../utils/refreshTokens");
+const {
+  REFRESH_COOKIE_NAME,
+  clearRefreshCookie,
+  getRefreshCookieOptions,
+  setRefreshCookie
+} = require("../utils/authCookies");
+
+const ACCESS_TOKEN_EXPIRES_IN = "15m";
+
+const createAccessToken = (userId, secret) =>
+  jwt.sign(
+    { id: userId },
+    secret,
+    { expiresIn: ACCESS_TOKEN_EXPIRES_IN, algorithm: "HS256" }
+  );
+
+const toSafeUser = (user, includeAdmin = false) => {
+  const safeUser = {
+    id: user._id,
+    name: user.name,
+    email: user.email
+  };
+
+  if (includeAdmin) {
+    safeUser.isAdmin = Boolean(user.isAdmin);
+  }
+
+  return safeUser;
+};
 
 const getJwtSecret = () => {
   if (!process.env.JWT_SECRET) {
@@ -50,6 +85,10 @@ const registerUser = async (req, res) => {
       });
     }
 
+    // Validate JWT configuration before any user record can be created.
+    const jwtSecret = getJwtSecret();
+    getRefreshCookieOptions();
+
     const existingUser = await User.findOne({
       email: normalizedEmail
     });
@@ -69,31 +108,45 @@ const registerUser = async (req, res) => {
       password: hashedPassword
     });
 
-    const token = jwt.sign(
-      { id: user._id },
-      getJwtSecret(),
-      { expiresIn: "7d" }
+    const token = createAccessToken(user._id, jwtSecret);
+    let refreshSession;
+
+    try {
+      refreshSession = await createRefreshSession(user._id);
+    } catch (error) {
+      try {
+        await User.deleteOne({ _id: user._id });
+      } catch {
+        console.error("Registration rollback failed");
+      }
+
+      throw error;
+    }
+
+    setRefreshCookie(
+      res,
+      refreshSession.refreshToken,
+      refreshSession.session.expiresAt
     );
 
     return res.status(201).json({
       success: true,
       message: "Registration successful",
       token,
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email
-      }
+      user: toSafeUser(user)
     });
   } catch (error) {
-    if (error.code === 11000) {
+    if (
+      error.code === 11000 &&
+      (error.keyPattern?.email || error.keyValue?.email)
+    ) {
       return res.status(409).json({
         success: false,
         message: "Email already registered"
       });
     }
 
-    console.error("Registration error:", error.message);
+    console.error("Registration failed");
 
     return res.status(500).json({
       success: false,
@@ -129,6 +182,9 @@ const loginUser = async (req, res) => {
       });
     }
 
+    const jwtSecret = getJwtSecret();
+    getRefreshCookieOptions();
+
     const user = await User.findOne({
       email: normalizedEmail
     }).select("+password");
@@ -152,24 +208,23 @@ const loginUser = async (req, res) => {
       });
     }
 
-    const token = jwt.sign(
-      { id: user._id },
-      getJwtSecret(),
-      { expiresIn: "7d" }
+    const token = createAccessToken(user._id, jwtSecret);
+    const refreshSession = await createRefreshSession(user._id);
+
+    setRefreshCookie(
+      res,
+      refreshSession.refreshToken,
+      refreshSession.session.expiresAt
     );
 
     return res.status(200).json({
       success: true,
       message: "Login successful",
       token,
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email
-      }
+      user: toSafeUser(user)
     });
   } catch (error) {
-    console.error("Login error:", error.message);
+    console.error("Login failed");
 
     return res.status(500).json({
       success: false,
@@ -178,7 +233,139 @@ const loginUser = async (req, res) => {
   }
 };
 
+// Rotate a refresh session and issue a new short-lived access token.
+const refreshSession = async (req, res) => {
+  try {
+    const jwtSecret = getJwtSecret();
+    getRefreshCookieOptions();
+
+    const currentRefreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
+
+    if (!currentRefreshToken) {
+      return res.status(401).json({
+        success: false,
+        message: "A valid refresh session is required"
+      });
+    }
+
+    const activeSession = await getActiveRefreshSession(currentRefreshToken);
+
+    if (!activeSession) {
+      return res.status(401).json({
+        success: false,
+        message: "Refresh session is invalid or expired"
+      });
+    }
+
+    const user = await User.findById(activeSession.userId)
+      .select("_id name email isAdmin");
+
+    if (!user) {
+      await revokeRefreshToken(currentRefreshToken);
+      clearRefreshCookie(res);
+      return res.status(401).json({
+        success: false,
+        message: "Refresh session is invalid or expired"
+      });
+    }
+
+    const rotatedSession = await rotateRefreshToken(currentRefreshToken);
+
+    if (!rotatedSession) {
+      return res.status(401).json({
+        success: false,
+        message: "Refresh session is invalid or expired"
+      });
+    }
+
+    const token = createAccessToken(user._id, jwtSecret);
+
+    setRefreshCookie(
+      res,
+      rotatedSession.refreshToken,
+      rotatedSession.session.expiresAt
+    );
+
+    return res.status(200).json({
+      success: true,
+      token,
+      user: toSafeUser(user, true)
+    });
+  } catch {
+    console.error("Refresh request failed");
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to refresh authentication"
+    });
+  }
+};
+
+// Return the authenticated user's profile from the database, not token claims.
+const getCurrentUser = async (req, res) => {
+  try {
+    const user = await User.findById(req.userId)
+      .select("_id name email isAdmin");
+
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required"
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      user: toSafeUser(user, true)
+    });
+  } catch {
+    console.error("Current user lookup failed");
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to load the current user"
+    });
+  }
+};
+
+// Revocation is idempotent; expired, missing, or already-revoked sessions
+// still result in a cleared browser cookie and a successful logout response.
+const logoutUser = async (req, res) => {
+  try {
+    getRefreshCookieOptions();
+
+    const refreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
+
+    if (refreshToken) {
+      await revokeRefreshToken(refreshToken);
+    }
+
+    clearRefreshCookie(res);
+
+    return res.status(200).json({
+      success: true,
+      message: "Logout successful"
+    });
+  } catch {
+    console.error("Logout failed");
+
+    try {
+      clearRefreshCookie(res);
+    } catch {
+      // Cookie configuration errors are already represented by the 500 response.
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to complete logout"
+    });
+  }
+};
+
 module.exports = {
-  registerUser,
-  loginUser
+  getCurrentUser,
+  loginUser,
+  logoutUser,
+  refreshSession,
+  registerUser
 };

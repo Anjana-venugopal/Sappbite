@@ -14,6 +14,7 @@ const foodRoutes = require("./routes/foodRoutes");
 const adminRoutes = require("./routes/adminRoutes");
 const orderRoutes = require("./routes/orderRoutes");
 const paymentRoutes = require("./routes/paymentRoutes");
+const getTrustedOrigins = require("./utils/trustedOrigins");
 
 const {
   stripeWebhook
@@ -28,10 +29,7 @@ app.use(helmet());
 
 // CORS configuration
 app.use(cors({
-  origin: [
-    process.env.FRONTEND_URL,
-    process.env.ADMIN_URL
-  ].filter(Boolean),
+  origin: getTrustedOrigins(),
   credentials: true
 }));
 

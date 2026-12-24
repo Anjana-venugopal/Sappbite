@@ -13,16 +13,13 @@ const authMiddleware = (req, res, next) => {
       });
     }
 
-    // Prefer the HTTP-only cookie; support Bearer tokens as fallback.
-    const cookieToken = req.cookies?.token;
     const authHeader = req.headers.authorization;
+    const match =
+      typeof authHeader === "string"
+        ? authHeader.match(/^Bearer\s+(\S+)$/i)
+        : null;
 
-    let token = cookieToken;
-
-    if (!token && typeof authHeader === "string") {
-      const match = authHeader.match(/^Bearer\s+(\S+)$/i);
-      token = match ? match[1] : null;
-    }
+    const token = match ? match[1] : null;
 
     if (!token) {
       return res.status(401).json({

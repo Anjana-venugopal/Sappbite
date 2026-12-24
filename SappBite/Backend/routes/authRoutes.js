@@ -4,9 +4,14 @@ const rateLimit = require("express-rate-limit");
 const router = express.Router();
 
 const {
+  getCurrentUser,
   registerUser,
-  loginUser
+  loginUser,
+  logoutUser,
+  refreshSession
 } = require("../controllers/authController");
+const authMiddleware = require("../middleware/auth");
+const requireTrustedOrigin = require("../middleware/requireTrustedOrigin");
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -30,7 +35,21 @@ const registerLimiter = rateLimit({
   legacyHeaders: false
 });
 
-router.post("/register", registerLimiter, registerUser);
-router.post("/login", loginLimiter, loginUser);
+const refreshLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  message: {
+    success: false,
+    message: "Too many refresh attempts. Please try again later."
+  },
+  standardHeaders: "draft-8",
+  legacyHeaders: false
+});
+
+router.post("/register", registerLimiter, requireTrustedOrigin, registerUser);
+router.post("/login", loginLimiter, requireTrustedOrigin, loginUser);
+router.post("/refresh", refreshLimiter, requireTrustedOrigin, refreshSession);
+router.post("/logout", requireTrustedOrigin, logoutUser);
+router.get("/me", authMiddleware, getCurrentUser);
 
 module.exports = router;
