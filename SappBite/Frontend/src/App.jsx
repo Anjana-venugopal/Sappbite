@@ -185,7 +185,7 @@ function Home() {
         </Link>
 
         <p>Good food, delivered with love.</p>
-        <p>Contact: hello@example.com</p>
+        <p>https://github.com/Anjana-venugopal</p>
 
         <small>© 2026 SappBite. All rights reserved.</small>
       </footer>
