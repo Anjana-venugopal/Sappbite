@@ -1,32 +1,59 @@
 
 const jwt = require("jsonwebtoken");
+const mongoose = require("mongoose");
 
 const authMiddleware = (req, res, next) => {
   try {
+    if (!process.env.JWT_SECRET) {
+      console.error("JWT_SECRET is not configured");
+
+      return res.status(500).json({
+        success: false,
+        message: "Authentication service is not configured"
+      });
+    }
+
     const authHeader = req.headers.authorization;
 
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    if (
+      typeof authHeader !== "string" ||
+      !/^Bearer\s+\S+$/i.test(authHeader)
+    ) {
       return res.status(401).json({
         success: false,
         message: "Authentication required"
       });
     }
 
-    const token = authHeader.split(" ")[1];
+    const token = authHeader.replace(/^Bearer\s+/i, "");
 
     const decoded = jwt.verify(
       token,
-      process.env.JWT_SECRET
+      process.env.JWT_SECRET,
+      {
+        algorithms: ["HS256"]
+      }
     );
+
+    if (
+      !decoded ||
+      typeof decoded.id !== "string" ||
+      !mongoose.Types.ObjectId.isValid(decoded.id)
+    ) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid authentication token"
+      });
+    }
 
     req.userId = decoded.id;
 
-    next();
+    return next();
 
   } catch (error) {
     return res.status(401).json({
       success: false,
-      message: "Invalid or expired token"
+      message: "Invalid or expired authentication token"
     });
   }
 };

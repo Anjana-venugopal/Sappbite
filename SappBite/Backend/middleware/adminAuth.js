@@ -1,9 +1,17 @@
 
+const mongoose = require("mongoose");
 const User = require("../models/User");
 
 const adminAuth = async (req, res, next) => {
   try {
-    const user = await User.findById(req.userId);
+    if (!req.userId || !mongoose.Types.ObjectId.isValid(req.userId)) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid authentication"
+      });
+    }
+
+    const user = await User.findById(req.userId).select("_id isAdmin");
 
     if (!user || !user.isAdmin) {
       return res.status(403).json({
@@ -13,9 +21,10 @@ const adminAuth = async (req, res, next) => {
     }
 
     next();
-
   } catch (error) {
-    res.status(500).json({
+    console.error("Admin authorization error:", error.message);
+
+    return res.status(500).json({
       success: false,
       message: "Authorization failed"
     });

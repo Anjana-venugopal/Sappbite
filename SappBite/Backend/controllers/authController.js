@@ -3,26 +3,52 @@ const User = require("../models/User");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
+const getJwtSecret = () => {
+  if (!process.env.JWT_SECRET) {
+    throw new Error("JWT_SECRET is not configured");
+  }
+
+  return process.env.JWT_SECRET;
+};
+
+const validatePassword = (password) => {
+  return (
+    typeof password === "string" &&
+    password.length >= 8 &&
+    Buffer.byteLength(password, "utf8") <= 72
+  );
+};
+
 // Register user
 const registerUser = async (req, res) => {
   try {
-    const { name, email, password } = req.body;
+    const { name, email, password } = req.body || {};
 
-    if (!name || !email || !password) {
+    if (
+      typeof name !== "string" ||
+      typeof email !== "string" ||
+      !validatePassword(password)
+    ) {
       return res.status(400).json({
         success: false,
-        message: "All fields are required"
+        message: "Enter valid registration details. Password must be 8 characters or more and at most 72 bytes."
       });
     }
 
-    if (password.length < 8) {
-      return res.status(400).json({
-        success: false,
-        message: "Password must be at least 8 characters"
-      });
-    }
-
+    const normalizedName = name.trim();
     const normalizedEmail = email.trim().toLowerCase();
+
+    if (
+      normalizedName.length < 2 ||
+      normalizedName.length > 50 ||
+      normalizedEmail.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Enter a valid name and email address"
+      });
+    }
 
     const existingUser = await User.findOne({
       email: normalizedEmail
@@ -38,18 +64,18 @@ const registerUser = async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, 12);
 
     const user = await User.create({
-      name: name.trim(),
+      name: normalizedName,
       email: normalizedEmail,
       password: hashedPassword
     });
 
     const token = jwt.sign(
       { id: user._id },
-      process.env.JWT_SECRET,
+      getJwtSecret(),
       { expiresIn: "7d" }
     );
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: "Registration successful",
       token,
@@ -59,11 +85,17 @@ const registerUser = async (req, res) => {
         email: user.email
       }
     });
-
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "Email already registered"
+      });
+    }
+
     console.error("Registration error:", error.message);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Registration failed"
     });
@@ -73,18 +105,33 @@ const registerUser = async (req, res) => {
 // Login user
 const loginUser = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body || {};
 
-    if (!email || !password) {
+    if (
+      typeof email !== "string" ||
+      !validatePassword(password)
+    ) {
       return res.status(400).json({
         success: false,
-        message: "Email and password are required"
+        message: "Enter a valid email and password"
+      });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (
+      normalizedEmail.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Enter a valid email address"
       });
     }
 
     const user = await User.findOne({
-      email: email.trim().toLowerCase()
-    });
+      email: normalizedEmail
+    }).select("+password");
 
     if (!user) {
       return res.status(401).json({
@@ -107,11 +154,11 @@ const loginUser = async (req, res) => {
 
     const token = jwt.sign(
       { id: user._id },
-      process.env.JWT_SECRET,
+      getJwtSecret(),
       { expiresIn: "7d" }
     );
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Login successful",
       token,
@@ -121,11 +168,10 @@ const loginUser = async (req, res) => {
         email: user.email
       }
     });
-
   } catch (error) {
     console.error("Login error:", error.message);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Login failed"
     });
