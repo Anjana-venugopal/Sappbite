@@ -1,5 +1,9 @@
 const getTrustedOrigins = () => {
-  const candidates = [process.env.FRONTEND_URL, process.env.ADMIN_URL];
+  const candidates = [
+    "https://anjana-venugopal.github.io",
+    process.env.FRONTEND_URL,
+    process.env.ADMIN_URL
+  ];
 
   return [...new Set(candidates.flatMap((configuredOrigin) => {
     if (typeof configuredOrigin !== "string" || !configuredOrigin.trim()) {
