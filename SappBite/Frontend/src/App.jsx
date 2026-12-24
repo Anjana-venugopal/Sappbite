@@ -1,11 +1,27 @@
+
+import { useEffect, useState } from "react";
 import { Routes, Route, Link } from "react-router-dom";
+import Cart from "./pages/Cart";
 import "./styles/global.css";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import api from "./services/api";
+import StatusMessage from "./components/StatusMessage";
+import { useCart } from "./context/CartContext";
+import Checkout from "./pages/Checkout";
 function Navbar() {
+  const { cartItems } = useCart();
+
+  const cartCount = cartItems.reduce(
+    (total, item) => total + item.quantity,
+    0
+  );
+
   return (
     <nav className="navbar">
-      <Link to="/" className="logo">Sapp<span>Bite.</span></Link>
+      <Link to="/" className="logo">
+        Sapp<span>Bite.</span>
+      </Link>
 
       <div className="nav-links">
         <Link to="/">Home</Link>
@@ -13,12 +29,47 @@ function Navbar() {
         <a href="#about">About</a>
       </div>
 
-      <Link to="/login" className="login-btn">Login</Link>
+      <div className="nav-actions">
+        <Link to="/cart" className="cart-link">
+          🛒 Cart ({cartCount})
+        </Link>
+
+        <Link to="/login" className="login-btn">
+          Login
+        </Link>
+      </div>
     </nav>
   );
 }
 
 function Home() {
+  const [foods, setFoods] = useState([]);
+  const [loadingFoods, setLoadingFoods] = useState(true);
+  const [foodError, setFoodError] = useState("");
+
+  useEffect(() => {
+    const fetchFoods = async () => {
+      try {
+        const response = await api.get("/api/food");
+
+        if (response.data.success) {
+          setFoods(response.data.foods);
+        } else {
+          setFoodError("Unable to load the menu.");
+        }
+      } catch (error) {
+        setFoodError(
+          error.response?.data?.message ||
+            "Unable to load food items. Please try again later."
+        );
+      } finally {
+        setLoadingFoods(false);
+      }
+    };
+
+    fetchFoods();
+  }, []);
+
   return (
     <>
       <Navbar />
@@ -26,13 +77,24 @@ function Home() {
       <main>
         <section className="hero">
           <div className="hero-content">
-            <span className="eyebrow">FRESH FOOD · HAPPY MOOD</span>
-            <h1>Delicious Food,<br />Delivered to <span>Your Door.</span></h1>
+            <span className="eyebrow">
+              FRESH FOOD · HAPPY MOOD
+            </span>
+
+            <h1>
+              Delicious Food,
+              <br />
+              Delivered to <span>Your Door.</span>
+            </h1>
+
             <p>
               Discover delicious meals made with fresh ingredients.
               Order your favourites and enjoy them wherever you are.
             </p>
-            <a href="#menu" className="primary-btn">Explore Menu →</a>
+
+            <a href="#menu" className="primary-btn">
+              Explore Menu →
+            </a>
           </div>
 
           <div className="hero-image">
@@ -51,67 +113,108 @@ function Home() {
           </div>
 
           <div className="food-grid">
-            <FoodCard
-              name="Fresh Salad Bowl"
-              description="Fresh greens and colourful vegetables."
-              price="₹199"
-              image="photo-1512621776951-a57141f2eefd"
-            />
-            <FoodCard
-              name="Classic Burger"
-              description="Juicy burger with fresh ingredients."
-              price="₹249"
-              image="photo-1568901346375-23c9450c58cd"
-            />
-            <FoodCard
-  name="Italian Pizza"
-  description="Delicious pizza with melted cheese."
-  price="₹299"
-  image="https://images.unsplash.com/photo-1513104890138-7c749659a591?w=600"
- />
-
-            <FoodCard
-              name="Pasta Special"
-              description="Creamy pasta with rich flavours."
-              price="₹229"
-              image="photo-1473093295043-cdd812d0e601"
-            />
+            {loadingFoods ? (
+              <StatusMessage
+                type="loading"
+                message="Loading delicious food..."
+              />
+            ) : foodError ? (
+              <StatusMessage
+                type="error"
+                message={foodError}
+              />
+            ) : foods.length === 0 ? (
+              <StatusMessage
+                type="info"
+                message="No food items available right now."
+              />
+            ) : (
+              foods.map((food) => (
+                <FoodCard
+                  key={food._id}
+                  name={food.name}
+                  description={food.description}
+                  price={`₹${food.price}`}
+                  image={food.image}
+                  food={food}
+                />
+              ))
+            )}
           </div>
         </section>
 
         <section className="about-section" id="about">
           <span className="eyebrow">WHY SAPPBITE?</span>
+
           <h2>Good Food. Great Experience.</h2>
+
           <div className="benefits">
-            <div><span>🥗</span><h3>Fresh Ingredients</h3><p>Quality ingredients in every meal.</p></div>
-            <div><span>🚀</span><h3>Fast Delivery</h3><p>Your favourite food delivered quickly.</p></div>
-            <div><span>📱</span><h3>Easy Ordering</h3><p>A simple and convenient experience.</p></div>
-            <div><span>❤️</span><h3>Made with Care</h3><p>Great taste and quality you can trust.</p></div>
+            <div>
+              <span>🥗</span>
+              <h3>Fresh Ingredients</h3>
+              <p>Quality ingredients in every meal.</p>
+            </div>
+
+            <div>
+              <span>🚀</span>
+              <h3>Fast Delivery</h3>
+              <p>Your favourite food delivered quickly.</p>
+            </div>
+
+            <div>
+              <span>📱</span>
+              <h3>Easy Ordering</h3>
+              <p>A simple and convenient experience.</p>
+            </div>
+
+            <div>
+              <span>❤️</span>
+              <h3>Made with Care</h3>
+              <p>Great taste and quality you can trust.</p>
+            </div>
           </div>
         </section>
       </main>
 
       <footer className="footer">
-        <Link to="/" className="logo">Sapp<span>Bite.</span></Link>
+        <Link to="/" className="logo">
+          Sapp<span>Bite.</span>
+        </Link>
+
         <p>Good food, delivered with love.</p>
         <p>Contact: hello@example.com</p>
+
         <small>© 2026 SappBite. All rights reserved.</small>
       </footer>
     </>
   );
 }
 
-function FoodCard({ name, description, price, image }) {
+function FoodCard({ name, description, price, image, food }) {
+  const { addToCart } = useCart();
+
+  const imageUrl = image?.startsWith("http")
+    ? image
+    : image?.startsWith("/")
+      ? image
+      : `http://localhost:4000/uploads/${image}`;
+
   return (
     <article className="food-card">
-      <img
-      src={image.startsWith("http") ? image : `https://images.unsplash.com/${image}?w=600`}
-        alt={name}
-      />
+      <img src={imageUrl} alt={name} />
+
       <div className="food-info">
         <h3>{name}</h3>
         <p>{description}</p>
-        <strong>{price}</strong>
+        <strong>₹{food.price}</strong>
+
+        <button
+          type="button"
+          onClick={() => addToCart(food)}
+          className="add-cart-btn"
+        >
+          Add to Cart +
+        </button>
       </div>
     </article>
   );
@@ -123,6 +226,8 @@ function App() {
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      <Route path="/cart" element={<Cart />} />
+      <Route path="/checkout" element={<Checkout />} />
       <Route path="*" element={<Home />} />
     </Routes>
   );
