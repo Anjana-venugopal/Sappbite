@@ -9,6 +9,8 @@ import api from "./services/api";
 import StatusMessage from "./components/StatusMessage";
 import { useCart } from "./context/CartContext";
 import Checkout from "./pages/Checkout";
+import OrderSuccess from "./pages/OrderSuccess";
+import MyOrders from "./pages/MyOrders";
 function Navbar() {
   const { cartItems } = useCart();
 
@@ -229,6 +231,8 @@ function App() {
       <Route path="/cart" element={<Cart />} />
       <Route path="/checkout" element={<Checkout />} />
       <Route path="*" element={<Home />} />
+      <Route path="/order-success" element={<OrderSuccess />} />
+      <Route path="/my-orders" element={<MyOrders />} />
     </Routes>
   );
 }
